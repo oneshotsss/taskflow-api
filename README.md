@@ -66,9 +66,34 @@ integration tests all follow.
 returns the original `201` response with `Idempotent-Replayed: true` and creates nothing; the same key
 with a different body returns `409`.
 
+## CI/CD (lab 4)
+
+- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every PR into `main`:
+  `conventional-commits`, `style`, `lint`, `build` (Docker image + smoke on an empty DB), `test`
+  (whole pyramid on a PostgreSQL service container). Branch protection requires `ci-ok`.
+- **CD** ([`.github/workflows/cd.yml`](.github/workflows/cd.yml)): green CI on `main` → Render
+  deploy hook → waits until `STAGING_URL/version` returns the merged SHA → smoke test.
+- **Start-up** (same image on staging and prod): schema migrations (blocking) → optional seed →
+  `listen` → data and index migrations in the background. `GET /ready` gates traffic, `GET /version`
+  returns the commit SHA. Details: `spec.md` §8, ADR-0007…0009.
+- Local equivalent of the CI gate: `make ci` (or `npm run format:check`, `npm run lint`,
+  `npm run test:all`, then `docker build` + `node scripts/smoke-image.js <image> <sha>`).
+- Migrations by hand: `npm run db:migrate [-- schema|data|indexes]`; demo data: `npm run db:seed`.
+
+### One-time setup (repository owner)
+
+1. Render → New → Blueprint → this repo (`render.yaml`). Copy the service's **Deploy Hook** URL and
+   its public URL.
+2. GitHub → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`, variable
+   `STAGING_URL` (e.g. `https://taskflow-api-staging.onrender.com`).
+3. GitHub → Settings → Branches → rule for `main`: require a pull request, require status check
+   `ci-ok`, require branches to be up to date, do not allow bypassing.
+
 ## Commands
 
 - `make run`: Starts the application.
 - `make test`: Starts PostgreSQL and runs unit, API, integration and E2E tests.
 - `make mutation`: Runs mutation testing (Stryker).
 - `make lint`: Runs the linter.
+- `make ci`: style, lint, image build + smoke, all tests (the CI gate locally).
+- `make migrate` / `make seed`: migrations / demo data against `DATABASE_URL`.
