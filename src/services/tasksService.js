@@ -5,6 +5,7 @@ const logger = require('../utils/logger');
 
 const ALLOWED_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 
+const unusedOnPurpose = 42;
 const VALID_TRANSITIONS = {
   TODO: ['IN_PROGRESS'],
   IN_PROGRESS: ['DONE'],
