@@ -97,3 +97,5 @@ with a different body returns `409`.
 - `make lint`: Runs the linter.
 - `make ci`: style, lint, image build + smoke, all tests (the CI gate locally).
 - `make migrate` / `make seed`: migrations / demo data against `DATABASE_URL`.
+
+Audit branch: every commit here breaks one CI rule on purpose (see docs/ci/evidence.md).
