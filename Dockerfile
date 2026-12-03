@@ -15,6 +15,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY migrations ./migrations
+COPY does-not-exist ./nowhere
 # Commit SHA for GET /version. CI passes it with --build-arg; on Render it is
 # empty and RENDER_GIT_COMMIT is used instead (src/version.js).
 ARG GIT_SHA=""
