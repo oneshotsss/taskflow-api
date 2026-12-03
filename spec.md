@@ -179,3 +179,60 @@ Strategy and tool choices are documented in `docs/adr/0006-testing-strategy-and-
 - Critical logic meets branch-coverage ratchets (`jest.config.js`, `jest.integration.config.js`), and `src/services/validation.js` has 100% branches and 100% mutation score.
 - `make mutation` (Stryker) achieves ≥ 90% mutation score, and every surviving mutant is classified in `docs/testing/mutation-report.md`.
 - ESLint (`npm run lint`) and Prettier (`npx prettier --check .`) pass with 0 errors.
+
+## 8. CI/CD (Laboratory Work 4)
+
+**What / why**: a pipeline that blocks merging dirty code into `main` and deploys every green
+`main` commit to a staging environment reachable from the internet, without giving CI access to
+the staging/prod database or a shell on the server. Tools: ADR-0007 (CI), ADR-0008 (staging),
+ADR-0009 (migrations).
+
+### CI checks (`.github/workflows/ci.yml`, on every PR into `main` and every push to `main`)
+
+| Job                    | Fails when                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `conventional-commits` | any commit of the PR does not match Conventional Commits (`commitlint`)                                                 |
+| `style`                | `prettier --check .` finds an unformatted file                                                                          |
+| `lint`                 | `eslint .` reports any error **or warning** (`--max-warnings 0`)                                                        |
+| `build`                | the Docker image does not build, or on an empty DB it does not migrate, answer `/ready` 200 and `/version` = commit SHA |
+| `test`                 | any unit/API/integration/E2E test or coverage threshold fails (`npm run test:all`)                                      |
+| `ci-ok`                | any job above failed or was cancelled — **the only required check**                                                     |
+
+### Merge policy
+
+`main` is protected: changes only through a PR; the required status check `ci-ok` must be green on
+the latest commit and the branch up to date with `main`; no direct or force pushes, also for admins.
+
+### CD target
+
+A green CI run on a push to `main` triggers `.github/workflows/cd.yml`: it calls the Render deploy
+hook (secret URL), then polls `STAGING_URL/version` until it returns that commit's SHA, then
+smoke-tests `/ready` and `/projects`. No SSH, no DB credentials in GitHub.
+
+### Migrations and zero-downtime start (same image, same mechanism on staging and prod)
+
+1. Container start: fail-fast DB check → **schema** migrations (`migrations/schema/*.sql`,
+   blocking, each in a transaction, `lock_timeout 5s`, `statement_timeout 60s`, advisory lock).
+2. **Seed** only when `SEED_ON_START=true` (staging); never part of `migrate`.
+3. `listen`; `GET /ready` = 200 only when DB is reachable and the instance is not shutting down.
+4. In the background: **data** migrations (`migrations/data/*.js`, batched, re-runnable), then
+   **index** migrations (`migrations/indexes/*.js`, `CREATE INDEX CONCURRENTLY`, no timeout,
+   INVALID leftovers rebuilt). A failure is logged and reported in `/ready`, not fatal.
+5. Blue-green: the platform sends traffic to the new instance only after `/ready` = 200; until then
+   the old one serves. On `SIGTERM` the old one reports 503 on `/ready`, drains, exits 0.
+
+Because old and new versions run against the same schema during a deploy, schema migrations are
+**expand-only** (add tables/nullable columns/defaults); removing or tightening (`DROP`, `SET NOT
+NULL`) happens in a later release once no running version depends on the old shape.
+
+### Acceptance criteria
+
+1. A PR with a style, lint, test or commit-message violation shows red `ci-ok` and cannot be merged
+   (proved by a deliberately broken PR, linked in `docs/ci/evidence.md`).
+2. A merge into `main` ends with `STAGING_URL/version` returning the merged commit's SHA, without
+   manual steps.
+3. `/version` on staging returns the full SHA of the deployed commit.
+4. The CI runner has no staging/prod secrets except the deploy hook URL; there is no SSH step.
+5. Schema, data, index migrations and seed are separate steps; index builds never run in the
+   blocking start-up path; a schema migration stuck behind a lock fails within `lock_timeout`.
+6. `make ci` (or the npm scripts it calls) reproduces the CI gate locally.
