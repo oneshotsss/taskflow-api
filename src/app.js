@@ -13,7 +13,7 @@ const { backgroundStatus } = require('./db/migrations');
 
 const VERSION = resolveVersion();
 
-const app = express();
+const app = express(  ) ;;
 
 // 1. Context propagation via AsyncLocalStorage
 app.use(contextMiddleware);
