@@ -1,0 +1,31 @@
+# Render Blueprint for the staging environment (ADR-0008).
+# Dashboard -> New -> Blueprint -> pick this repo. Creates the web service and
+# its PostgreSQL. Deploys are triggered ONLY by the CD workflow (deploy hook,
+# after green CI), never by Render's own auto-deploy.
+services:
+  - type: web
+    name: taskflow-api-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    autoDeploy: false
+    # Zero-downtime: traffic moves to the new instance only after this answers 200.
+    healthCheckPath: /ready
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: taskflow-staging-db
+          property: connectionString
+      - key: LOG_LEVEL
+        value: info
+      - key: SEED_ON_START
+        value: 'true'
+
+databases:
+  - name: taskflow-staging-db
+    plan: free
+    region: frankfurt
+    databaseName: taskflow_db
+    user: taskflow_user
