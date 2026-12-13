@@ -1,0 +1,154 @@
+# CI — every PR into main and every push to main.
+# Branch protection on main requires the single check "CI / ci-ok" (spec.md §8),
+# so a PR cannot be merged until style, lint, build, tests and commits are green.
+# The runner gets NO access to staging/prod databases: tests use a throwaway
+# PostgreSQL service container that lives only for this job.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  commits:
+    name: conventional-commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Every commit in the PR follows Conventional Commits
+        run: >-
+          npx commitlint --verbose
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+
+  style:
+    name: style (prettier)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
+
+  lint:
+    name: lint (eslint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+
+  build:
+    name: build (docker image + smoke)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskflow_user
+          POSTGRES_PASSWORD: taskflow_password
+          POSTGRES_DB: taskflow_db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U taskflow_user -d taskflow_db"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production image
+        run: docker build --build-arg GIT_SHA=$SHA -t taskflow-api:ci .
+      # The exact image that will be deployed must start on an EMPTY database:
+      # schema migrations on start, then /ready = 200 and /version = this commit.
+      - name: Smoke-test the image (migrations on start, /ready, /version)
+        run: |
+          docker run -d --name app --network host \
+            -e PORT=3000 -e LOG_LEVEL=info \
+            -e DATABASE_URL=postgres://taskflow_user:taskflow_password@localhost:5432/taskflow_db \
+            taskflow-api:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:3000/ready && break
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/ready
+          test "$(curl -fsS http://localhost:3000/version | jq -r .version)" = "$SHA"
+          docker logs app
+          docker logs app 2>&1 | grep -q 'migrate:schema\] applied 001_baseline.sql'
+
+  test:
+    name: test (unit, API, integration, E2E)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskflow_user
+          POSTGRES_PASSWORD: taskflow_password
+          POSTGRES_DB: taskflow_db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U taskflow_user -d taskflow_db"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Whole test pyramid (same script as `make test`)
+        run: npm run test:all
+        env:
+          SKIP_DOCKER: '1' # PostgreSQL comes from the service container
+          LOG_LEVEL: silent
+      - name: Upload coverage and E2E server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            coverage/
+            reports/e2e/
+          if-no-files-found: ignore
+
+  # The ONE required status check for branch protection. Skipped jobs (commits on
+  # push) are fine; any failed or cancelled job makes this red.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [commits, style, lint, build, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All CI jobs passed
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo '${{ toJSON(needs) }}' | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
+            echo "::error::CI failed — merge is blocked"; exit 1
+          fi
