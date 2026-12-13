@@ -9,7 +9,7 @@
   "coverageAnalysis": "perTest",
   "mutate": [
     "src/services/**/*.js",
-    "src/repositories/idempotency.js",
+    "src/controllers/pagination.js",
     "src/db/query.js",
     "src/db/pool.js",
     "src/middleware/errorHandler.js"

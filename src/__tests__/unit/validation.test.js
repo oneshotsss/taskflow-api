@@ -5,6 +5,7 @@ const {
   parseId,
   parseOptionalRef,
   requireText,
+  parsePage,
   MAX_TEXT_LENGTH,
 } = require('../../services/validation');
 const { ValidationError } = require('../../errors/AppError');
@@ -165,4 +166,38 @@ describe('requireText (names and titles, VARCHAR(255))', () => {
       'Task title is required and cannot be empty'
     );
   });
+});
+
+describe('parsePage (?limit & ?after of list endpoints)', () => {
+  const LIMIT_MSG = 'limit must be an integer from 1 to 200';
+  const AFTER_MSG = 'after must be a non-negative integer (id of the last item seen)';
+
+  it('no query -> first page of 50', () => {
+    expect(parsePage()).toEqual({ limit: 50, after: 0 });
+    expect(parsePage({})).toEqual({ limit: 50, after: 0 });
+  });
+
+  it.each([
+    [{ limit: '1' }, { limit: 1, after: 0 }],
+    [{ limit: '200' }, { limit: 200, after: 0 }],
+    [{ after: '0' }, { limit: 50, after: 0 }],
+    [
+      { limit: '10', after: '120' },
+      { limit: 10, after: 120 },
+    ],
+    [{ after: String(PG_INT_MAX) }, { limit: 50, after: PG_INT_MAX }],
+  ])('accepts %j', (query, expected) => {
+    expect(parsePage(query)).toEqual(expected);
+  });
+
+  it.each(['0', '201', '-1', '1.5', '01', 'abc', '', ['5', '6']])('rejects limit=%j', (limit) => {
+    expectValidationError(() => parsePage({ limit }), LIMIT_MSG);
+  });
+
+  it.each(['-1', '1.5', '01', 'x', '', String(PG_INT_MAX + 1), ['1', '2']])(
+    'rejects after=%j',
+    (after) => {
+      expectValidationError(() => parsePage({ after }), AFTER_MSG);
+    }
+  );
 });

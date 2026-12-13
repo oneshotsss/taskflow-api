@@ -3,7 +3,9 @@
 const errorHandler = require('../../middleware/errorHandler');
 const { runWithContext } = require('../../context/asyncContext');
 const { translatePgError, runQuery } = require('../../db/query');
-const { resolveStoredKey } = require('../../repositories/idempotency');
+const { resolveStoredKey: resolveWith } = require('@taskflow/task-store');
+// The app injects ConflictError (HTTP 409) into the library.
+const resolveStoredKey = (stored, hash) => resolveWith(stored, hash, (m) => new ConflictError(m));
 const {
   AppError,
   ValidationError,

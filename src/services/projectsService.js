@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const { ValidationError, NotFoundError } = require('../errors/AppError');
 const { getRepositories } = require('../repositories');
-const { parseId, parseOptionalRef, requireText } = require('./validation');
+const { parseId, parseOptionalRef, requireText, parsePage } = require('./validation');
 const logger = require('../utils/logger');
 
 const IDEMPOTENCY_SCOPE = 'POST /projects';
@@ -50,11 +50,16 @@ const createProject = async ({ name, userId, initialTasks = [] }, { idempotencyK
   return result;
 };
 
-const getProjects = async () => {
+// One page of projects with their tasks: { items, nextAfter, limit }.
+const getProjects = async (rawQuery) => {
+  const page = parsePage(rawQuery);
   const { projectRepo } = getRepositories();
-  const projects = await projectRepo.findAllWithTasks();
-  logger.info(`[service] getProjects: ${projects.length} project(s)`);
-  return projects;
+  const result = await projectRepo.listWithTasks(page);
+  logger.info(
+    `[service] getProjects: ${result.items.length} project(s) after id ${page.after}` +
+      (result.nextAfter === null ? ' (last page)' : '')
+  );
+  return { ...result, limit: page.limit };
 };
 
 const getProjectById = async (rawId) => {

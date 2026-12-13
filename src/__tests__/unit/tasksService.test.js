@@ -2,11 +2,11 @@
 // tests check only the service's decisions: what it validates, what it passes
 // to the repository and what it refuses to write.
 const { setRepositories, resetRepositories } = require('../../repositories');
-const { fetchAllTasks, addTask, updateTaskStatus } = require('../../services/tasksService');
+const { fetchTasks, addTask, updateTaskStatus } = require('../../services/tasksService');
 const { ValidationError, NotFoundError } = require('../../errors/AppError');
 
 const makeTaskRepo = (existing) => ({
-  findAll: jest.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+  list: jest.fn().mockResolvedValue({ items: [{ id: 1 }, { id: 2 }], nextAfter: 2 }),
   create: jest.fn(async (data) => ({ id: 10, ...data })),
   findById: jest.fn().mockResolvedValue(existing),
   updateStatus: jest.fn(async (id, status) => ({ ...existing, status })),
@@ -20,10 +20,21 @@ const useRepo = (existing = null) => {
 
 afterEach(() => resetRepositories());
 
-describe('fetchAllTasks', () => {
-  it('returns what the repository returns', async () => {
+describe('fetchTasks', () => {
+  it('returns one page from the repository with the limit used', async () => {
     useRepo();
-    await expect(fetchAllTasks()).resolves.toEqual([{ id: 1 }, { id: 2 }]);
+    await expect(fetchTasks({ limit: '2' })).resolves.toEqual({
+      items: [{ id: 1 }, { id: 2 }],
+      nextAfter: 2,
+      limit: 2,
+    });
+    expect(taskRepo.list).toHaveBeenCalledWith({ limit: 2, after: 0 });
+  });
+
+  it('last page: nextAfter is null', async () => {
+    useRepo();
+    taskRepo.list.mockResolvedValue({ items: [], nextAfter: null });
+    await expect(fetchTasks()).resolves.toEqual({ items: [], nextAfter: null, limit: 50 });
   });
 });
 

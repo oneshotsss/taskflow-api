@@ -4,6 +4,7 @@ const {
   getProjectById,
   deleteProject,
 } = require('../services/projectsService');
+const { sendPage } = require('./pagination');
 
 const handleCreateProject = async (req, res) => {
   const { name, userId, initialTasks } = req.body ?? {};
@@ -16,8 +17,7 @@ const handleCreateProject = async (req, res) => {
 };
 
 const handleGetProjects = async (req, res) => {
-  const projects = await getProjects();
-  res.status(200).json(projects);
+  sendPage(req, res, await getProjects(req.query));
 };
 
 const handleGetProjectById = async (req, res) => {
