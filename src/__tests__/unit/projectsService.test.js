@@ -19,7 +19,7 @@ beforeEach(() => {
       project: { id: 1, ...input },
       replayed: false,
     })),
-    findAllWithTasks: jest.fn().mockResolvedValue([{ id: 1, tasks: [] }]),
+    listWithTasks: jest.fn().mockResolvedValue({ items: [{ id: 1, tasks: [] }], nextAfter: null }),
     findByIdWithTasks: jest.fn().mockResolvedValue(null),
     deleteWithTasks: jest.fn().mockResolvedValue(null),
   };
@@ -136,8 +136,27 @@ describe('createProject — Idempotency-Key', () => {
 });
 
 describe('getProjects / getProjectById / deleteProject', () => {
-  it('getProjects returns the repository list', async () => {
-    await expect(getProjects()).resolves.toEqual([{ id: 1, tasks: [] }]);
+  it('getProjects asks for the default page and returns it with the limit used', async () => {
+    await expect(getProjects()).resolves.toEqual({
+      items: [{ id: 1, tasks: [] }],
+      nextAfter: null,
+      limit: 50,
+    });
+    expect(projectRepo.listWithTasks).toHaveBeenCalledWith({ limit: 50, after: 0 });
+  });
+
+  it('getProjects passes ?limit&after from the query string and reports a next page', async () => {
+    projectRepo.listWithTasks.mockResolvedValue({ items: [{ id: 11, tasks: [] }], nextAfter: 11 });
+    await expect(getProjects({ limit: '1', after: '10' })).resolves.toMatchObject({
+      nextAfter: 11,
+      limit: 1,
+    });
+    expect(projectRepo.listWithTasks).toHaveBeenCalledWith({ limit: 1, after: 10 });
+  });
+
+  it('getProjects rejects a bad page before touching the repository', async () => {
+    await expect(getProjects({ limit: '201' })).rejects.toBeInstanceOf(ValidationError);
+    expect(projectRepo.listWithTasks).not.toHaveBeenCalled();
   });
 
   it('getProjectById returns the project', async () => {

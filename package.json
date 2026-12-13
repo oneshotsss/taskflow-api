@@ -21,7 +21,17 @@
     "perf:seed": "node scripts/perf/seed.js",
     "perf:load": "node scripts/perf/load.js",
     "perf:profile": "node scripts/perf/seed.js && node scripts/perf/profile.js",
-    "perf:explain": "node scripts/perf/explain.js"
+    "perf:explain": "node scripts/perf/explain.js",
+    "build": "npm run build -w @taskflow/task-store",
+    "typecheck": "npm run typecheck -w @taskflow/task-store",
+    "test:lib": "npm test -w @taskflow/task-store",
+    "pretest": "npm run build",
+    "pretest:unit": "npm run build",
+    "pretest:integration": "npm run build",
+    "pretest:e2e": "npm run build",
+    "pretest:all": "npm run build",
+    "pretest:mutation": "npm run build",
+    "prestart": "npm run build"
   },
   "keywords": [],
   "author": "",
@@ -29,7 +39,8 @@
   "type": "commonjs",
   "dependencies": {
     "express": "^5.3.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "@taskflow/task-store": "1.0.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.3",
@@ -43,7 +54,8 @@
     "jest": "^30.5.2",
     "lint-staged": "^17.6.0",
     "prettier": "^3.9.10",
-    "supertest": "^7.3.1"
+    "supertest": "^7.3.1",
+    "typescript": "^7.0.2"
   },
   "lint-staged": {
     "*.js": [
@@ -56,5 +68,8 @@
   },
   "engines": {
     "node": ">=24"
-  }
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }

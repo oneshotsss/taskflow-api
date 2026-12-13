@@ -12,3 +12,4 @@ docs
 ai
 standards
 *.md
+packages/*/dist

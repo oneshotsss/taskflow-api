@@ -4,8 +4,11 @@
 // Each query is also run once with idx_tasks_project_id dropped inside a
 // rolled-back transaction, to show what the index is worth.
 const { Pool } = require('pg');
+const { createPostgresStores } = require('@taskflow/task-store/postgres');
+const { pageRequest } = require('@taskflow/task-store');
 const { settings, writeReport } = require('./common');
 
+// The library takes its executor by injection, so we hand it a recorder.
 const capture = async (call) => {
   const seen = [];
   const recorder = {
@@ -14,22 +17,30 @@ const capture = async (call) => {
       return { rows: [], rowCount: 0 };
     },
   };
-  await call(recorder);
+  const stores = createPostgresStores({
+    db: recorder,
+    transaction: (work) => work(recorder),
+    conflictError: (m) => new Error(m),
+  });
+  await call(stores);
   return seen[0];
 };
 
 const main = async () => {
-  process.env.DATABASE_URL = settings.perfUrl;
-  const projectRepo = require('../../src/repositories/postgres/postgresProjectRepository');
-  const taskRepo = require('../../src/repositories/postgres/postgresTaskRepository');
   const midProject = Math.ceil(settings.projects / 2);
   const midTask = Math.ceil((settings.projects * settings.tasksPerProject) / 2);
 
   const queries = [
-    ['GET /projects — findAllWithTasks', (c) => projectRepo.findAllWithTasks(c)],
-    ['GET /projects/:id — findByIdWithTasks', (c) => projectRepo.findByIdWithTasks(midProject, c)],
-    ['GET /tasks — findAll', (c) => taskRepo.findAll(c)],
-    ['PATCH /tasks/:id/status — findById', (c) => taskRepo.findById(midTask, c)],
+    // first page (cheapest) and a deep page (keyset: must cost the same)
+    ['GET /projects — listWithTasks, first page', (s) => s.projects.listWithTasks(pageRequest())],
+    [
+      'GET /projects — listWithTasks, deep page',
+      (s) => s.projects.listWithTasks(pageRequest({ after: midProject })),
+    ],
+    ['GET /projects/:id — findByIdWithTasks', (s) => s.projects.findByIdWithTasks(midProject)],
+    ['GET /tasks — list, first page', (s) => s.tasks.list(pageRequest())],
+    ['GET /tasks — list, deep page', (s) => s.tasks.list(pageRequest({ after: midTask }))],
+    ['PATCH /tasks/:id/status — findById', (s) => s.tasks.findById(midTask)],
   ];
 
   const pool = new Pool({ connectionString: settings.perfUrl });

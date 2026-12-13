@@ -2,10 +2,22 @@
 # inside it on container start (src/index.js), so a migration that succeeded on
 # staging runs the same code against prod. CI never connects to those databases.
 
+# 1. Compile the TypeScript store library (needs devDependencies: typescript).
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/task-store/package.json packages/task-store/
+# --ignore-scripts: skip the `prepare` (husky) hook, there is no .git here.
+RUN npm ci --ignore-scripts
+COPY packages/task-store packages/task-store
+RUN npm run build -w @taskflow/task-store
+
+# 2. Production dependencies only. The workspace package is a symlink
+#    node_modules/@taskflow/task-store -> packages/task-store (kept by COPY).
 FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-# --ignore-scripts: skip the `prepare` (husky) hook, there is no .git here.
+COPY packages/task-store/package.json packages/task-store/
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:24-alpine
@@ -13,6 +25,8 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
+COPY packages/task-store/package.json ./packages/task-store/
+COPY --from=build /app/packages/task-store/dist ./packages/task-store/dist
 COPY src ./src
 COPY migrations ./migrations
 # Commit SHA for GET /version. CI passes it with --build-arg; on Render it is
