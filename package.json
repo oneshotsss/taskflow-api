@@ -17,7 +17,11 @@
     "format:check": "prettier --check .",
     "db:migrate": "node --env-file-if-exists=.env src/db/cli.js migrate",
     "db:seed": "node --env-file-if-exists=.env src/db/cli.js seed",
-    "commitlint": "commitlint"
+    "commitlint": "commitlint",
+    "perf:seed": "node scripts/perf/seed.js",
+    "perf:load": "node scripts/perf/load.js",
+    "perf:profile": "node scripts/perf/seed.js && node scripts/perf/profile.js",
+    "perf:explain": "node scripts/perf/explain.js"
   },
   "keywords": [],
   "author": "",
@@ -33,6 +37,7 @@
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/jest-runner": "^10.1.1",
+    "autocannon": "^8.0.0",
     "eslint": "^10.12.0",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
