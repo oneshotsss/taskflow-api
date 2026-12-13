@@ -34,7 +34,11 @@ const isoTimestamp = (column: string): string =>
 
 const TASK_COLUMNS = `id, title, status, project_id AS "projectId", created_at AS "createdAt"`;
 
-// Tasks of the selected projects in ONE query (no N+1). `projects` is a CTE.
+// Tasks of the selected projects in ONE query (no N+1); `selected` is a CTE.
+// A correlated subquery, not LEFT JOIN + GROUP BY: with a join PostgreSQL
+// seq-scans ALL tasks and hash-joins them even for a page of 50 projects
+// (EXPLAIN in docs/perf/after/explain.md); here every project of the page is
+// one lookup in idx_tasks_project_id, so the cost follows the page size.
 const PROJECTS_WITH_TASKS = `
   SELECT
     p.id,
@@ -42,20 +46,18 @@ const PROJECTS_WITH_TASKS = `
     p.user_id AS "userId",
     p.created_at AS "createdAt",
     COALESCE(
-      json_agg(
-        json_build_object(
-          'id', t.id,
-          'title', t.title,
-          'status', t.status,
-          'projectId', t.project_id,
-          'createdAt', ${isoTimestamp('t.created_at')}
-        ) ORDER BY t.id
-      ) FILTER (WHERE t.id IS NOT NULL),
+      (SELECT json_agg(
+         json_build_object(
+           'id', t.id,
+           'title', t.title,
+           'status', t.status,
+           'projectId', t.project_id,
+           'createdAt', ${isoTimestamp('t.created_at')}
+         ) ORDER BY t.id)
+       FROM tasks t WHERE t.project_id = p.id),
       '[]'::json
     ) AS tasks
   FROM selected p
-  LEFT JOIN tasks t ON t.project_id = p.id
-  GROUP BY p.id, p.name, p.user_id, p.created_at
   ORDER BY p.id`;
 
 class PostgresTaskStore implements TaskStore {
