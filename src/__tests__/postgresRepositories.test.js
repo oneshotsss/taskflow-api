@@ -108,7 +108,7 @@ describe('PostgreSQL Pool and Transaction Management', () => {
       // Exactly 1 query executed — NO loop queries per project
       expect(mockPool.query).toHaveBeenCalledTimes(1);
       const executedSql = mockPool.query.mock.calls[0][0];
-      expect(executedSql).toContain('LEFT JOIN tasks');
+      expect(executedSql).toContain('FROM tasks t WHERE t.project_id = p.id');
       expect(executedSql).toContain('json_agg');
       expect(projects).toEqual({ items: mockRows, nextAfter: null });
     });
