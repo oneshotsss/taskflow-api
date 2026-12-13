@@ -16,6 +16,9 @@ const REQUESTS = {
   'list-projects': () => json('GET', '/projects'),
   'get-project': () => json('GET', `/projects/${rand(projects)}`),
   'list-tasks': () => json('GET', '/tasks'),
+  // keyset pagination: a page deep in the table must cost the same as the first
+  'list-tasks-deep': () => json('GET', `/tasks?after=${rand(projects * settings.tasksPerProject)}`),
+  'list-projects-deep': () => json('GET', `/projects?after=${rand(projects)}`),
   'create-task': () => json('POST', '/tasks', { title: 'load', projectId: rand(projects) }),
   'create-project': () =>
     json('POST', '/projects', {
