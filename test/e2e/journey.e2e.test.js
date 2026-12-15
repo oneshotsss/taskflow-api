@@ -30,8 +30,38 @@ describe('infrastructure', () => {
   });
 
   it('GET /version reports the commit the server runs from', async () => {
-    const sha = execSync('git rev-parse --short HEAD').toString().trim();
+    const sha = execSync('git rev-parse HEAD').toString().trim();
     expect((await api('GET', '/version')).body).toEqual({ version: sha });
+  });
+
+  it('GET /ready is 200 and the background steps (data, indexes) finish after start', async () => {
+    let body;
+    for (let i = 0; i < 50; i++) {
+      const res = await api('GET', '/ready');
+      expect(res.status).toBe(200);
+      body = res.body;
+      if (body.migrations.indexes === 'done') break;
+      await sleep(100);
+    }
+    expect(body).toEqual({
+      status: 'READY',
+      repoType: 'postgres',
+      migrations: { schema: 'done', data: 'done', indexes: 'done' },
+    });
+  });
+
+  it('the server log shows schema migrations BEFORE listen, background steps after', () => {
+    const log = fs.readFileSync(process.env.E2E_SERVER_LOG, 'utf8');
+    const at = (text) => {
+      const i = log.indexOf(text);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    const schema = at('[migrate:schema] applied 001_baseline.sql');
+    const listen = at('Taskflow API server running');
+    const index = at('[migrate:indexes] applied 001_idx_tasks_project_id.js');
+    expect(schema).toBeLessThan(listen);
+    expect(listen).toBeLessThan(index);
   });
 
   it('the schema was created by the server on startup (fresh database is empty)', async () => {

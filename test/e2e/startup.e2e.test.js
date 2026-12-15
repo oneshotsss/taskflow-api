@@ -26,3 +26,13 @@ it('refuses an invalid REPO_TYPE instead of silently picking a storage', async (
   expect(await server.exited).toBe(1);
   expect(server.output()).toContain('Invalid REPO_TYPE "mongo"');
 });
+
+// Blue-green: the platform retires the old instance with SIGTERM. It must stop
+// accepting new work and exit 0 (not be killed mid-request). POSIX signals only.
+(process.platform === 'win32' ? it.skip : it)('drains and exits 0 on SIGTERM', async () => {
+  const server = await startServer({ env: { REPO_TYPE: 'memory', LOG_LEVEL: 'info' } });
+  server.child.kill('SIGTERM');
+  expect(await server.exited).toBe(0);
+  expect(server.output()).toContain('SIGTERM received, draining connections');
+  expect(server.output()).toContain('Shutdown complete');
+});

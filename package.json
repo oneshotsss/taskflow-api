@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "prepare": "husky",
     "test": "jest",
@@ -13,7 +13,11 @@
     "test:integration": "jest --config jest.integration.config.js",
     "test:e2e": "jest --config jest.e2e.config.js",
     "test:all": "node scripts/test-all.js",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run",
+    "format:check": "prettier --check .",
+    "db:migrate": "node --env-file-if-exists=.env src/db/cli.js migrate",
+    "db:seed": "node --env-file-if-exists=.env src/db/cli.js seed",
+    "commitlint": "commitlint"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +28,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/jest-runner": "^10.1.1",
@@ -42,5 +48,8 @@
     "*.{md,json}": [
       "prettier --write"
     ]
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

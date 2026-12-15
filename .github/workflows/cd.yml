@@ -1,0 +1,66 @@
+# CD — a green CI run on main deploys that commit to staging.
+# No SSH, no database credentials here: the workflow only calls Render's deploy
+# hook (a secret URL). Render builds the Dockerfile, starts the new container
+# (schema migrations run inside it), waits for GET /ready and only then moves
+# traffic from the old instance to the new one (zero-downtime / blue-green).
+name: CD (staging)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # manual re-deploy of the current main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Check configuration
+        run: |
+          test -n "$DEPLOY_HOOK" || { echo "::error::secret RENDER_DEPLOY_HOOK_URL is not set"; exit 1; }
+          test -n "$STAGING_URL" || { echo "::error::variable STAGING_URL is not set"; exit 1; }
+
+      - name: Trigger deploy of ${{ env.SHA }}
+        # `ref` pins the commit; if the hook rejects it, deploy the branch head (same SHA).
+        run: curl -fsS -X POST "${DEPLOY_HOOK}&ref=${SHA}" || curl -fsS -X POST "$DEPLOY_HOOK"
+
+      # Proof the deploy landed: staging must report exactly this commit.
+      # Until it does, the old version keeps answering (with the old SHA).
+      - name: Wait until staging serves this commit
+        timeout-minutes: 15
+        run: |
+          while true; do
+            live=$(curl -fsS --max-time 60 "$STAGING_URL/version" | jq -r .version || echo "unreachable")
+            echo "$(date -u +%T) staging is on: $live (want $SHA)"
+            [ "$live" = "$SHA" ] && break
+            sleep 15
+          done
+
+      - name: Smoke-test staging
+        run: |
+          curl -fsS "$STAGING_URL/ready" | tee ready.json
+          curl -fsS "$STAGING_URL/projects" > /dev/null
+          {
+            echo "### Deployed to staging"
+            echo "- URL: $STAGING_URL"
+            echo "- /version: \`$SHA\`"
+            echo "- /ready: \`$(cat ready.json)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
