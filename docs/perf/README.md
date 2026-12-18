@@ -16,6 +16,11 @@ Windows without `make`: `npm run perf:load`, `npm run perf:profile`, `npm run pe
 Knobs: `PERF_PROJECTS`, `PERF_TASKS_PER_PROJECT` (data, default 2000 × 50), `PERF_REPEATS`,
 `PERF_DURATION`, `PERF_CONNECTIONS`, `PERF_SCENARIOS=list-tasks,mixed`.
 
+## Frontend
+
+Not applicable: the project is an HTTP API without a UI, so there is nothing for Lighthouse,
+PageSpeed or web-vitals to measure. All measurements below are server-side.
+
 ## Method
 
 - Separate database `taskflow_perf` (PostgreSQL 16 in Docker), **re-created before every scenario**
