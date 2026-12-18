@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Taskflow API is a RESTful backend application for managing projects and tasks. It allows users to create projects, organize tasks, retrieve project data and update task statuses. The application uses JavaScript, Node.js, Express.js and PostgreSQL.
+Taskflow API is a RESTful backend application for managing projects and tasks. It allows users to create projects with initial tasks, retrieve project data, update task statuses and delete projects. The application is built with JavaScript, Node.js, Express.js and PostgreSQL.
 
 ## 2. Architecture
 
@@ -10,7 +10,7 @@ Taskflow API is a RESTful backend application for managing projects and tasks. I
 
 `Routes → Controllers → Services → Repositories → PostgreSQL`
 
-Each layer has a separate responsibility: routes handle HTTP requests, controllers process requests and responses, services implement business logic, and repositories handle database operations.
+Each layer has a separate responsibility: routes handle HTTP requests, controllers manage request/response handling, services implement business rules, and repositories encapsulate SQL queries and database transactions.
 
 ## 3. Data Model
 
@@ -20,20 +20,20 @@ The database consists of three main tables:
 - **projects** — stores projects and references their owners through `user_id → users.id`.
 - **tasks** — stores task titles and statuses, with `project_id → projects.id` referencing the parent project.
 
-One user can own multiple projects, and each project can contain multiple tasks. Foreign keys maintain referential integrity, while cascading deletion removes dependent tasks when a project is deleted. Schema definitions are maintained in `migrations/`.
+One user can own multiple projects, and each project can contain multiple tasks. Referential integrity is maintained through foreign keys. Schema definitions and database changes are managed through versioned migrations in `migrations/`.
 
 ## 4. Main Scenarios
 
-- **POST /projects** — creates a project and its tasks within a single database transaction. Supports `Idempotency-Key` to prevent duplicate operations.
+- **POST /projects** — creates a project and its initial tasks within one database transaction. Supports `Idempotency-Key` to prevent duplicate operations; reusing a key with a different request body returns 409.
 - **GET /projects** — retrieves projects together with their tasks using a single database query, avoiding the N+1 problem.
-- **PATCH /tasks/:id/status** — updates a task status only through the allowed sequence: `TODO → IN_PROGRESS → DONE`.
-- **DELETE /projects/:id** — deletes a project and all its associated tasks.
+- **PATCH /tasks/:id/status** — updates task status only through the allowed lifecycle: `TODO → IN_PROGRESS → DONE`. Invalid transitions are rejected.
+- **DELETE /projects/:id** — deletes a project and its associated tasks within a single database transaction.
 
-The API uses consistent error responses with HTTP status codes: 400 (bad request), 404 (not found), 409 (conflict), 413 (payload too large) and 500 (internal server error).
+The API uses consistent error handling with HTTP status codes: 400 (bad request), 404 (not found), 409 (conflict), 413 (payload too large) and 500 (internal server error).
 
 ## 5. CI/CD
 
-**Continuous Integration (CI)** runs on every pull request targeting `main` and includes five checks:
+**Continuous Integration (CI)** runs on every pull request targeting `main` and consists of five checks:
 
 1. Conventional Commits — validates commit message format.
 2. Prettier — checks code formatting.
@@ -41,28 +41,28 @@ The API uses consistent error responses with HTTP status codes: 400 (bad request
 4. Docker — builds the application image and runs a smoke test.
 5. Tests — executes unit, API, integration and E2E suites.
 
-Tests run against a temporary PostgreSQL instance inside CI. CI has no access to the staging database. A sixth check, `ci-ok`, becomes successful only when all five checks pass.
+Tests run against a temporary PostgreSQL instance inside CI. CI has no access to the staging database. The `ci-ok` check succeeds only when all five checks pass.
 
-**Merge protection:** GitHub branch protection requires pull requests and a successful `ci-ok` check before merging into `main`, including for administrators. PR #7 demonstrates this protection: commits violating individual rules cause checks to fail and keep the Merge button disabled.
+**Merge protection:** GitHub branch protection requires pull requests and a successful `ci-ok` check before merging into `main`, including for administrators. The demonstration branch `audit/ci-must-fail` contains intentional violations to verify that failing checks prevent merging.
 
-**Continuous Deployment (CD)** starts after CI successfully completes on `main`. The CD workflow sends a POST request to a secret Render deploy hook, triggering a Dockerfile-based build. No SSH access or database credentials are stored in GitHub; only the deploy hook URL is stored as a secret. CD waits until `/version` on staging reports the merged commit SHA and then performs a `/ready` smoke test.
+**Continuous Deployment (CD)** starts after CI successfully completes on `main`. The workflow sends a POST request to a secret Render deploy hook, triggering a Dockerfile-based build. GitHub stores only the deploy hook URL, without SSH credentials or database passwords. CD waits until `/version` on staging reports the expected commit SHA and then performs a `/ready` smoke test.
 
 **Container startup and deployment order:**
 
 1. Verify database availability (fail-fast).
 2. Apply blocking schema migrations before starting the server, using `lock_timeout`.
-3. Run seed data only on staging when `SEED_ON_START` is enabled.
+3. Run seed data separately, only on staging when `SEED_ON_START` is enabled.
 4. Start the server and expose `/ready` returning HTTP 200. Render switches traffic to the new version while the previous version remains available (blue-green deployment).
-5. Execute data migrations and build indexes in the background. Large indexes use `CREATE INDEX CONCURRENTLY` and are not built during startup.
+5. Execute data migrations and build indexes separately in the background. Large indexes use `CREATE INDEX CONCURRENTLY` and are not built during startup.
 
 ## 6. Acceptance Criteria
 
-- Projects and tasks can be created, retrieved, updated and deleted through the defined API endpoints.
+- All four main API scenarios work according to their defined behavior.
 - Project creation is transactional and supports idempotent requests.
-- Task status transitions follow the defined sequence.
-- Project deletion removes its associated tasks and preserves database integrity.
-- All five CI checks must pass before `ci-ok` becomes green; branch protection prevents merging otherwise.
-- Successful CI on `main` triggers deployment to Render staging, where `/version` reports the correct commit SHA.
-- CI uses temporary PostgreSQL, has no staging database access, and deployment separates schema migrations, data migrations, index creation and seed execution.
+- Project retrieval avoids N+1 queries, and task status transitions follow the defined lifecycle.
+- Project deletion removes associated tasks within a transaction.
+- Branch protection blocks merging unless `ci-ok` succeeds, including for administrators.
+- Successful CI on `main` triggers staging deployment, and `/version` reports the expected commit SHA.
+- CI uses temporary PostgreSQL without staging database access; schema migrations, data migrations, index creation and seed execution are separate steps.
 
-Detailed testing strategy and coverage are documented in **ADR-0006**.
+Detailed testing strategy, coverage and mutation testing are documented in **ADR-0006**.
