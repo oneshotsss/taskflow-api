@@ -1,6 +1,6 @@
 const { ValidationError, NotFoundError } = require('../errors/AppError');
 const { getRepositories } = require('../repositories');
-const { parseId, parseOptionalRef, requireText } = require('./validation');
+const { parseId, parseOptionalRef, requireText, parsePage } = require('./validation');
 const logger = require('../utils/logger');
 
 const ALLOWED_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
@@ -11,11 +11,16 @@ const VALID_TRANSITIONS = {
   DONE: [],
 };
 
-const fetchAllTasks = async () => {
+// One page of tasks: { items, nextAfter, limit }.
+const fetchTasks = async (rawQuery) => {
+  const page = parsePage(rawQuery);
   const { taskRepo } = getRepositories();
-  const tasks = await taskRepo.findAll();
-  logger.info(`[service] fetchAllTasks: ${tasks.length} task(s)`);
-  return tasks;
+  const result = await taskRepo.list(page);
+  logger.info(
+    `[service] fetchTasks: ${result.items.length} task(s) after id ${page.after}` +
+      (result.nextAfter === null ? ' (last page)' : '')
+  );
+  return { ...result, limit: page.limit };
 };
 
 const addTask = async ({ title, projectId }) => {
@@ -58,7 +63,7 @@ const updateTaskStatus = async (rawId, newStatus) => {
 };
 
 module.exports = {
-  fetchAllTasks,
+  fetchTasks,
   addTask,
   updateTaskStatus,
 };

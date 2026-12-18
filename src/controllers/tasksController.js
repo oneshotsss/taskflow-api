@@ -1,8 +1,8 @@
-const { fetchAllTasks, addTask, updateTaskStatus } = require('../services/tasksService');
+const { fetchTasks, addTask, updateTaskStatus } = require('../services/tasksService');
+const { sendPage } = require('./pagination');
 
 const getTasks = async (req, res) => {
-  const tasks = await fetchAllTasks();
-  res.json(tasks);
+  sendPage(req, res, await fetchTasks(req.query));
 };
 
 const createTask = async (req, res) => {

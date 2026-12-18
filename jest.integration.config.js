@@ -10,7 +10,9 @@ module.exports = {
   // (src/db/migrate.js runs in globalSetup, outside the instrumented test
   // process; the E2E suite proves it by starting the server on an empty DB.)
   collectCoverageFrom: [
-    'src/repositories/postgres/**/*.js',
+    // SQL of the store library (compiled from packages/task-store/src/postgres)
+    'packages/task-store/dist/postgres/**/*.js',
+    'src/repositories/index.js',
     'src/db/query.js',
     'src/db/migrations.js',
     'src/db/seed.js',
@@ -18,7 +20,7 @@ module.exports = {
   coverageDirectory: 'coverage/integration',
   coverageReporters: ['text-summary', 'text', 'html'],
   coverageThreshold: {
-    './src/repositories/postgres/**/*.js': { branches: 85, lines: 100 },
+    './packages/task-store/dist/postgres/**/*.js': { branches: 85, lines: 100 },
     './src/db/migrations.js': { branches: 80, lines: 90 },
   },
 };

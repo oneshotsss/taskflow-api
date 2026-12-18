@@ -1,12 +1,15 @@
 const request = require('supertest');
 const app = require('../app');
-const projectRepo = require('../repositories/inMemory/inMemoryProjectRepository');
-const taskRepo = require('../repositories/inMemory/inMemoryTaskRepository');
+const { getRepositories, resetMemoryData } = require('../repositories');
+
+// Read the prototype stores directly (first page of up to 200 is all a test creates).
+const FIRST = { limit: 200, after: 0 };
+const allProjects = async () => (await getRepositories().projectRepo.listWithTasks(FIRST)).items;
+const allTasks = async () => (await getRepositories().taskRepo.list(FIRST)).items;
 
 describe('Taskflow API — Core Scenarios on Prototype Data', () => {
   beforeEach(async () => {
-    await projectRepo.reset();
-    await taskRepo.reset();
+    resetMemoryData();
   });
 
   describe('Infra & System endpoints', () => {
@@ -74,8 +77,8 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
 
       // Validation runs before the repository, so neither the project nor the
       // first (valid) task may exist. Checking only projects missed orphan tasks.
-      expect(await projectRepo.findAll()).toHaveLength(0);
-      expect(await taskRepo.findAll()).toHaveLength(0);
+      expect(await allProjects()).toHaveLength(0);
+      expect(await allTasks()).toHaveLength(0);
     });
   });
 
@@ -310,7 +313,7 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
       const res = await request(app).post('/tasks').send({ title: 'T', projectId });
       expect(res.statusCode).toEqual(400);
       expect(res.body.error.message).toBe('projectId must be a positive integer when provided');
-      expect(await taskRepo.findAll()).toHaveLength(0);
+      expect(await allTasks()).toHaveLength(0);
     });
 
     it('PATCH /tasks/:id/status with an unknown status returns 400 and keeps the task', async () => {
@@ -318,7 +321,7 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
       const res = await request(app).patch(`/tasks/${task.id}/status`).send({ status: 'CLOSED' });
       expect(res.statusCode).toBe(400);
       expect(res.body.error.message).toContain('Allowed values: TODO, IN_PROGRESS, DONE');
-      expect((await taskRepo.findById(task.id)).status).toBe('TODO');
+      expect((await getRepositories().taskRepo.findById(task.id)).status).toBe('TODO');
     });
   });
 
@@ -368,8 +371,8 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
       expect(retry.statusCode).toBe(201);
       expect(retry.headers['idempotent-replayed']).toBe('true');
       expect(retry.body).toEqual(first.body);
-      expect(await projectRepo.findAll()).toHaveLength(1);
-      expect(await taskRepo.findAll()).toHaveLength(1);
+      expect(await allProjects()).toHaveLength(1);
+      expect(await allTasks()).toHaveLength(1);
     });
 
     it('treats whitespace-only differences as the same request (hash of validated input)', async () => {
@@ -389,7 +392,7 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
         .send({ name: 'Other' });
       expect(res.statusCode).toBe(409);
       expect(res.body.error.code).toBe('CONFLICT_ERROR');
-      expect(await projectRepo.findAll()).toHaveLength(1);
+      expect(await allProjects()).toHaveLength(1);
     });
 
     it('does not store a key for a request that failed validation', async () => {
@@ -403,7 +406,7 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
     it('creates a new project for each request without a key', async () => {
       await request(app).post('/projects').send(body);
       await request(app).post('/projects').send(body);
-      expect(await projectRepo.findAll()).toHaveLength(2);
+      expect(await allProjects()).toHaveLength(2);
     });
 
     it('rejects a key longer than 255 characters with 400', async () => {
@@ -413,5 +416,59 @@ describe('Taskflow API — Core Scenarios on Prototype Data', () => {
         .send(body);
       expect(res.statusCode).toBe(400);
     });
+  });
+
+  describe('Pagination of list endpoints (?limit, ?after, Link header)', () => {
+    const createTasks = async (n) => {
+      for (let i = 1; i <= n; i++) {
+        await request(app)
+          .post('/tasks')
+          .send({ title: `t${i}` });
+      }
+    };
+
+    it('GET /tasks returns an array and a Link to the next page while there is more', async () => {
+      await createTasks(3);
+      const first = await request(app).get('/tasks?limit=2');
+      expect(first.statusCode).toBe(200);
+      expect(first.body.map((t) => t.title)).toEqual(['t1', 't2']);
+      expect(first.headers.link).toBe('</tasks?limit=2&after=2>; rel="next"');
+
+      const next = first.headers.link.match(/<([^>]+)>/)[1];
+      const second = await request(app).get(next);
+      expect(second.body.map((t) => t.title)).toEqual(['t3']);
+      expect(second.headers.link).toBeUndefined();
+    });
+
+    it('GET /projects pages projects, each with its own tasks', async () => {
+      for (const name of ['A', 'B']) {
+        await request(app)
+          .post('/projects')
+          .send({ name, initialTasks: [{ title: `${name}-1` }] });
+      }
+      const res = await request(app).get('/projects?limit=1');
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({ name: 'A', tasks: [{ title: 'A-1' }] });
+      expect(res.headers.link).toBe('</projects?limit=1&after=1>; rel="next"');
+      const last = await request(app).get('/projects?limit=1&after=1');
+      expect(last.body.map((p) => p.name)).toEqual(['B']);
+      expect(last.headers.link).toBeUndefined();
+    });
+
+    it('without ?limit a list holds at most 50 items (default page)', async () => {
+      await createTasks(51);
+      const res = await request(app).get('/tasks');
+      expect(res.body).toHaveLength(50);
+      expect(res.headers.link).toBe('</tasks?limit=50&after=50>; rel="next"');
+    });
+
+    it.each(['/tasks?limit=0', '/tasks?limit=201', '/projects?after=-1', '/projects?limit=abc'])(
+      '%s -> 400 VALIDATION_ERROR',
+      async (url) => {
+        const res = await request(app).get(url);
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      }
+    );
   });
 });

@@ -31,7 +31,20 @@ One user can own multiple projects, and each project can contain multiple tasks.
 
 The API uses consistent error handling with HTTP status codes: 400 (bad request), 404 (not found), 409 (conflict), 413 (payload too large) and 500 (internal server error).
 
-## 5. CI/CD
+## 5. Load Scenarios
+
+Сервісом користується команда, яка працює з проєктами та задачами. У типовій роботі користувачі частіше переглядають наявні проєкти, ніж створюють нові.
+Для моделювання навантаження використовується такий розподіл запитів:
+
+- `GET /projects/:id` — 60%;
+- `POST /tasks` — 20%;
+- `POST /projects` — 10%;
+- `GET /projects` — 5%;
+- `GET /tasks` — 5%.
+
+Для тестування створюється набір із 2000 проєктів, кожен із яких містить 50 задач — загалом 100 000 задач. Навантаження імітується 10 одночасними клієнтами у трьох прогонах тривалістю 10 секунд кожен. Цільовий показник — p95 менше 100 мс для кожного типу запиту. Списки проєктів і задач повертаються сторінками по 50 записів із використанням keyset-пагінації через параметр `?after=<id>`.
+
+## 6. CI/CD
 
 **Continuous Integration (CI)** runs on every pull request targeting `main` and consists of five checks:
 
@@ -55,7 +68,7 @@ Tests run against a temporary PostgreSQL instance inside CI. CI has no access to
 4. Start the server and expose `/ready` returning HTTP 200. Render switches traffic to the new version while the previous version remains available (blue-green deployment).
 5. Execute data migrations and build indexes separately in the background. Large indexes use `CREATE INDEX CONCURRENTLY` and are not built during startup.
 
-## 6. Acceptance Criteria
+## 7. Acceptance Criteria
 
 - All four main API scenarios work according to their defined behavior.
 - Project creation is transactional and supports idempotent requests.

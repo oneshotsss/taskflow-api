@@ -1,3 +1,4 @@
+const { MAX_PAGE_LIMIT, pageRequest } = require('@taskflow/task-store');
 const { ValidationError } = require('../errors/AppError');
 
 // Upper bound of PostgreSQL INT / SERIAL. Larger values would make the DB
@@ -38,4 +39,25 @@ const requireText = (value, label) => {
   return trimmed;
 };
 
-module.exports = { parseId, parseOptionalRef, requireText, MAX_TEXT_LENGTH };
+// Query string of list endpoints: ?limit=1..MAX_PAGE_LIMIT&after=<last id seen>.
+// Both optional; repeated or non-canonical values ("01", "1.5", "a") are 400.
+const parsePage = ({ limit, after } = {}) => {
+  const page = {};
+  if (limit !== undefined) {
+    const value = Number(limit);
+    if (!/^[1-9]\d*$/.test(String(limit)) || value > MAX_PAGE_LIMIT) {
+      throw new ValidationError(`limit must be an integer from 1 to ${MAX_PAGE_LIMIT}`);
+    }
+    page.limit = value;
+  }
+  if (after !== undefined) {
+    const value = Number(after);
+    if (!/^(0|[1-9]\d*)$/.test(String(after)) || value > PG_INT_MAX) {
+      throw new ValidationError('after must be a non-negative integer (id of the last item seen)');
+    }
+    page.after = value;
+  }
+  return pageRequest(page);
+};
+
+module.exports = { parseId, parseOptionalRef, requireText, parsePage, MAX_TEXT_LENGTH };

@@ -79,6 +79,33 @@ describe('Scenario 2: GET /projects without N+1', () => {
     expect(queries).toBe(1);
   });
 
+  // Lab 5: keyset pagination on real PostgreSQL. Following rel="next" visits
+  // every project exactly once, in id order, with one SQL query per page.
+  it('pages through all projects via Link rel="next", one query per page', async () => {
+    const ids = [];
+    for (let i = 1; i <= 5; i++) {
+      ids.push((await createProject({ name: `Pg${i}`, initialTasks: [{ title: 'x' }] })).body.id);
+    }
+    const seen = [];
+    let url = '/projects?limit=2';
+    let pages = 0;
+    const spy = jest.spyOn(db(), 'query');
+    while (url) {
+      const res = await request(app).get(url);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.length).toBeLessThanOrEqual(2);
+      seen.push(...res.body.map((p) => p.id));
+      expect(res.body.every((p) => p.tasks.length === 1)).toBe(true);
+      url = res.headers.link?.match(/<([^>]+)>; rel="next"/)?.[1];
+      pages++;
+    }
+    const queries = spy.mock.calls.length;
+    spy.mockRestore();
+    expect(seen).toEqual(ids);
+    expect(pages).toBe(3);
+    expect(queries).toBe(3);
+  });
+
   it('returns 404 for a missing project and 400 for a non-numeric id', async () => {
     expect((await request(app).get('/projects/12345')).statusCode).toBe(404);
     expect((await request(app).get('/projects/abc')).statusCode).toBe(400);
@@ -242,5 +269,32 @@ describe('Idempotency-Key', () => {
 
     const good = await createProject({ ...body, userId: 999 }, 'rollback-1');
     expect(good.statusCode).toBe(400); // still re-validated, not replayed
+  });
+});
+
+// Lab 5: the @taskflow/task-store contract against real PostgreSQL, called
+// directly (not through HTTP) the way the composition root wires it.
+describe('task-store contract on PostgreSQL (edge cases the HTTP API cannot reach)', () => {
+  const { postgresRepositories } = require('../../repositories');
+  const { projectRepo, taskRepo } = postgresRepositories();
+
+  it('createWithTasks works without options (no Idempotency-Key)', async () => {
+    const { project, replayed } = await projectRepo.createWithTasks({
+      name: 'Direct',
+      userId: null,
+      initialTasks: [{ title: 'a' }],
+    });
+    expect(replayed).toBe(false);
+    expect(project.tasks).toHaveLength(1);
+  });
+
+  it('updateStatus / findByIdWithTasks / deleteWithTasks of a missing id -> null', async () => {
+    expect(await taskRepo.updateStatus(999999, 'DONE')).toBeNull();
+    expect(await projectRepo.findByIdWithTasks(999999)).toBeNull();
+    expect(await projectRepo.deleteWithTasks(999999)).toBeNull();
+  });
+
+  it('list of an empty table is one empty last page', async () => {
+    expect(await taskRepo.list({ limit: 10, after: 0 })).toEqual({ items: [], nextAfter: null });
   });
 });

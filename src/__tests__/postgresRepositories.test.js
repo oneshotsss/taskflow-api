@@ -78,9 +78,9 @@ describe('PostgreSQL Pool and Transaction Management', () => {
     expect(mockClient.release).toHaveBeenCalledTimes(1);
   });
 
-  describe('N+1 Query Elimination in PostgresProjectRepository', () => {
+  describe('N+1 Query Elimination in the PostgreSQL project store', () => {
     it('executes exactly 1 single SQL query with LEFT JOIN and json_agg to fetch projects with tasks', async () => {
-      const postgresProjectRepo = require('../repositories/postgres/postgresProjectRepository');
+      const postgresProjectRepo = require('../repositories').postgresRepositories().projectRepo;
 
       const mockRows = [
         {
@@ -103,19 +103,19 @@ describe('PostgreSQL Pool and Transaction Management', () => {
 
       setPool(mockPool);
 
-      const projects = await postgresProjectRepo.findAllWithTasks();
+      const projects = await postgresProjectRepo.listWithTasks({ limit: 50, after: 0 });
 
       // Exactly 1 query executed — NO loop queries per project
       expect(mockPool.query).toHaveBeenCalledTimes(1);
       const executedSql = mockPool.query.mock.calls[0][0];
-      expect(executedSql).toContain('LEFT JOIN tasks');
+      expect(executedSql).toContain('FROM tasks t WHERE t.project_id = p.id');
       expect(executedSql).toContain('json_agg');
-      expect(projects).toEqual(mockRows);
+      expect(projects).toEqual({ items: mockRows, nextAfter: null });
     });
   });
 
   describe('Transactional project deletion (Scenario 4)', () => {
-    const postgresProjectRepo = require('../repositories/postgres/postgresProjectRepository');
+    const postgresProjectRepo = require('../repositories').postgresRepositories().projectRepo;
 
     const makePool = (client) => ({
       connect: jest.fn().mockResolvedValue(client),
@@ -163,7 +163,7 @@ describe('PostgreSQL Pool and Transaction Management', () => {
   describe('PostgreSQL error translation', () => {
     const { translatePgError } = require('../db/query');
     const { ValidationError, ConflictError } = require('../errors/AppError');
-    const postgresProjectRepo = require('../repositories/postgres/postgresProjectRepository');
+    const postgresProjectRepo = require('../repositories').postgresRepositories().projectRepo;
 
     const pgError = (code, constraint) => Object.assign(new Error('pg'), { code, constraint });
 

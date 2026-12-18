@@ -66,6 +66,26 @@ integration tests all follow.
 returns the original `201` response with `Idempotent-Replayed: true` and creates nothing; the same key
 with a different body returns `409`.
 
+## Lists are paged (lab 5)
+
+`GET /tasks` and `GET /projects` return at most `limit` items (default 50, max 200) as a JSON
+array. If there is more, the response has `Link: </tasks?limit=50&after=50>; rel="next"` — follow it
+until there is no `Link` header. `?after=<id>` = "items with id greater than this".
+
+```bash
+curl -i 'http://localhost:3000/tasks?limit=2'
+# Link: </tasks?limit=2&after=2>; rel="next"
+```
+
+## Data-access library and performance (lab 5)
+
+- `packages/task-store` — `@taskflow/task-store`, TypeScript: store contract, keyset pagination,
+  PostgreSQL and in-memory implementations; the pool, transactions and the 409 error are injected by
+  `src/repositories/index.js` (ADR-0010). Built by `npm run build` (runs automatically before
+  `npm test` / `npm start`); its own tests: `npm run test:lib`.
+- `make load` / `make profile` / `make explain` — load test with p50/p95/p99, CPU profile, EXPLAIN
+  ANALYZE on a seeded `taskflow_perf` database. Results and method: [docs/perf](docs/perf/README.md).
+
 ## CI/CD (lab 4)
 
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every PR into `main`:
