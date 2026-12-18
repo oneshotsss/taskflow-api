@@ -62,4 +62,13 @@ REQUESTS.mixed = () => {
   return REQUESTS[MIX[0][0]]();
 };
 
-module.exports = { REQUESTS, MIX };
+// Called after every re-seed: the TODO tasks are fresh again, so start from the first one.
+const resetState = () => {
+  statusCursor = 0;
+};
+
+// Only measured inside `mixed`: alone it sends ~4000 req/s and runs out of the 30 000
+// TODO tasks within seconds, after which it would measure fast 404s instead.
+const MIX_ONLY = ['change-status'];
+
+module.exports = { REQUESTS, MIX, MIX_ONLY, resetState };
