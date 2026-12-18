@@ -46,27 +46,7 @@ The API uses consistent error handling with HTTP status codes: 400 (bad request)
 
 ## 6. CI/CD
 
-**Continuous Integration (CI)** runs on every pull request targeting `main` and consists of five checks:
-
-1. Conventional Commits — validates commit message format.
-2. Prettier — checks code formatting.
-3. ESLint — validates code quality with zero warnings.
-4. Docker — builds the application image and runs a smoke test.
-5. Tests — executes unit, API, integration and E2E suites.
-
-Tests run against a temporary PostgreSQL instance inside CI. CI has no access to the staging database. The `ci-ok` check succeeds only when all five checks pass.
-
-**Merge protection:** GitHub branch protection requires pull requests and a successful `ci-ok` check before merging into `main`, including for administrators. The demonstration branch `audit/ci-must-fail` contains intentional violations to verify that failing checks prevent merging.
-
-**Continuous Deployment (CD)** starts after CI successfully completes on `main`. The workflow sends a POST request to a secret Render deploy hook, triggering a Dockerfile-based build. GitHub stores only the deploy hook URL, without SSH credentials or database passwords. CD waits until `/version` on staging reports the expected commit SHA and then performs a `/ready` smoke test.
-
-**Container startup and deployment order:**
-
-1. Verify database availability (fail-fast).
-2. Apply blocking schema migrations before starting the server, using `lock_timeout`.
-3. Run seed data separately, only on staging when `SEED_ON_START` is enabled.
-4. Start the server and expose `/ready` returning HTTP 200. Render switches traffic to the new version while the previous version remains available (blue-green deployment).
-5. Execute data migrations and build indexes separately in the background. Large indexes use `CREATE INDEX CONCURRENTLY` and are not built during startup.
+CI перевіряє код перед мерджем: запускає тести, перевіряє форматування, ESLint, Conventional Commits і збирає Docker-образ зі smoke-тестом. Якщо хоча б одна перевірка падає, `ci-ok` не проходить і GitHub не дає злити зміни в main, навіть адміну. Коли CI успішно проходить на main, запускається CD, який через Render deploy hook починає деплой на staging. Після цього він перевіряє, чи на staging дійсно запустився потрібний коміт, і робить перевірку через `/ready`. При запуску спочатку перевіряється доступність бази даних, потім виконуються основні schema-міграції, а seed запускається окремо, якщо це дозволено налаштуваннями. Після цього стартує сервер, а data-міграції та створення індексів виконуються окремо у фоні, щоб не затримувати запуск.
 
 ## 7. Acceptance Criteria
 
