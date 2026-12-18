@@ -33,7 +33,8 @@ const seedPerfDb = async () => {
      SELECT 'Task ' || p || '-' || t,
             CASE WHEN t % 10 < 5 THEN 'DONE' WHEN t % 10 < 7 THEN 'IN_PROGRESS' ELSE 'TODO' END,
             p, now() - ((p * $2 + t) || ' seconds')::interval
-     FROM generate_series(1, $1) p, generate_series(1, $2) t`,
+     FROM generate_series(1, $1) p, generate_series(1, $2) t
+     ORDER BY p, t`,
     [projects, tasksPerProject]
   );
   await migrations.runIndexMigrations(pool);
