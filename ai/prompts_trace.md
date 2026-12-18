@@ -1,68 +1,243 @@
-# Taskflow API — Specification
+# AI Prompts Trace & Audit
 
-## 1. Purpose
+## Prompt 1 (10 Oct 2026)
 
-Taskflow API is a RESTful backend application for managing projects and tasks. It allows users to create projects with initial tasks, retrieve project data, update task statuses and delete projects. The application is built with JavaScript, Node.js, Express.js and PostgreSQL.
+**Дослівний промпт:**
 
-## 2. Architecture
+> Мета: закласти проєкт і власні інженерні стандарти на весь курс; одразу спроєктувати структуру застосунку.
+> Що зробити: Обрати ідею, створити репозиторій, описати в README.md. Налаштувати пакети, стиль коду, форматтер, лінтер/статичний аналіз. git-hook на commit/push: формат, лінтер, мінімальний smoke-тест, збірка. Власні стандарти (standards/): формат spec, ADR (MADR), власний Definition of Done, перелік перевірок. spec.md: розбиття на компоненти/модулі та взаємодія; дані та зв'язки (напр. ER); як дані оновлюються за ключовими сценаріями. Аудит: чи структура відповідає spec; топ-3 зайві/неправильні залежності. [...] предмет називається нод джес кароче розберись зроби і скажеш шо нажимати
 
-**Request flow:**
+**Що зробив AI**: створив увесь проєкт одним промптом — package.json, ESLint, Prettier, Husky, Jest, Express-застосунок (routes/controllers/services), spec.md, standards/, ADR-0001, DEFENSE.md.
 
-`Routes → Controllers → Services → Repositories → PostgreSQL`
+**Мій фідбек**: AI зробив усе одним комітом, проігнорував .gitignore спочатку (node_modules потрапив у git), а потім використав `--no-verify` щоб обійти власні хуки. Це суперечить DoD.
 
-Each layer has a separate responsibility: routes handle HTTP requests, controllers manage request/response handling, services implement business rules, and repositories encapsulate SQL queries and database transactions.
+---
 
-## 3. Data Model
+## Prompt 2 (10 Oct 2026)
 
-The database consists of three main tables:
+**Дослівний промпт:**
 
-- **users** — stores user names and email addresses.
-- **projects** — stores projects and references their owners through `user_id → users.id`.
-- **tasks** — stores task titles and statuses, with `project_id → projects.id` referencing the parent project.
+> давай його запустим і глянем шо тут є взагалі
 
-One user can own multiple projects, and each project can contain multiple tasks. Referential integrity is maintained through foreign keys. Schema definitions and database changes are managed through versioned migrations in `migrations/`.
+**Що зробив AI**: запустив сервер, протестував GET /health, POST /tasks, GET /tasks через Invoke-RestMethod.
 
-## 4. Main Scenarios
+**Мій фідбек**: працює, але ніяких нових тестів чи змін у коді не додав.
 
-- **POST /projects** — creates a project and its initial tasks within one database transaction. Supports `Idempotency-Key` to prevent duplicate operations; reusing a key with a different request body returns 409.
-- **GET /projects** — retrieves projects together with their tasks using a single database query, avoiding the N+1 problem.
-- **PATCH /tasks/:id/status** — updates task status only through the allowed lifecycle: `TODO → IN_PROGRESS → DONE`. Invalid transitions are rejected.
-- **DELETE /projects/:id** — deletes a project and its associated tasks within a single database transaction.
+---
 
-The API uses consistent error handling with HTTP status codes: 400 (bad request), 404 (not found), 409 (conflict), 413 (payload too large) and 500 (internal server error).
+## Prompt 3 (10 Oct 2026)
 
-## 5. CI/CD
+**Дослівний промпт:**
 
-**Continuous Integration (CI)** runs on every pull request targeting `main` and consists of five checks:
+> мені нада його на гіт хаб закинути? і шо ше треба?
 
-1. Conventional Commits — validates commit message format.
-2. Prettier — checks code formatting.
-3. ESLint — validates code quality with zero warnings.
-4. Docker — builds the application image and runs a smoke test.
-5. Tests — executes unit, API, integration and E2E suites.
+**Що зробив AI**: дав інструкції для GitHub. Створив порожній коміт через `--allow-empty` для PR.
 
-Tests run against a temporary PostgreSQL instance inside CI. CI has no access to the staging database. The `ci-ok` check succeeds only when all five checks pass.
+**Мій фідбек**: порожній коміт — це фейковий PR, він не містить реальної роботи. Це було помічено на рев'ю.
 
-**Merge protection:** GitHub branch protection requires pull requests and a successful `ci-ok` check before merging into `main`, including for administrators. The demonstration branch `audit/ci-must-fail` contains intentional violations to verify that failing checks prevent merging.
+---
 
-**Continuous Deployment (CD)** starts after CI successfully completes on `main`. The workflow sends a POST request to a secret Render deploy hook, triggering a Dockerfile-based build. GitHub stores only the deploy hook URL, without SSH credentials or database passwords. CD waits until `/version` on staging reports the expected commit SHA and then performs a `/ready` smoke test.
+## Prompt 4 (25 Oct 2026)
 
-**Container startup and deployment order:**
+**Дослівний промпт** (нецензурне слово замінено за DoD §8 «Етика артефактів»):
 
-1. Verify database availability (fail-fast).
-2. Apply blocking schema migrations before starting the server, using `lock_timeout`.
-3. Run seed data separately, only on staging when `SEED_ON_START` is enabled.
-4. Start the server and expose `/ready` returning HTTP 200. Render switches traffic to the new version while the previous version remains available (blue-green deployment).
-5. Execute data migrations and build indexes separately in the background. Large indexes use `CREATE INDEX CONCURRENTLY` and are not built during startup.
+> [Вставив повний текст AI-CHECK фідбеку] кароче [нецензурне слово] получилась нада пофіксити всьо
 
-## 6. Acceptance Criteria
+**Що зробив AI**: переписав spec.md (прибрав фантомний src/models, додав ER-зв'язки), додав /version ендпоінт + тест, розширив lint-staged на md/json, створив ADR-0002 з аудитом залежностей, переписав DoD і checklist під проєкт, переписав цей файл з дослівними промптами.
 
-- All four main API scenarios work according to their defined behavior.
-- Project creation is transactional and supports idempotent requests.
-- Project retrieval avoids N+1 queries, and task status transitions follow the defined lifecycle.
-- Project deletion removes associated tasks within a transaction.
-- Branch protection blocks merging unless `ci-ok` succeeds, including for administrators.
-- Successful CI on `main` triggers staging deployment, and `/version` reports the expected commit SHA.
-- CI uses temporary PostgreSQL without staging database access; schema migrations, data migrations, index creation and seed execution are separate steps.
+---
 
-Detailed testing strategy, coverage and mutation testing are documented in **ADR-0006**.
+## Prompt 5 (25 Oct 2026) — Старт Лабораторної роботи 2
+
+**Дослівний промпт:**
+
+> Мета: реалізувати основні сценарії спершу на статичних даних, потім замінити реальною роботою з БД.
+> Що зробити:
+> • spec.md: сценарії та очікувана поведінка; схема БД, запити, сценарії помилок.
+> • Прототип на статичних даних (без БД): основні сценарії через зовнішній інтерфейс — HTTP API (або UI-виклики). API покриває ВСІ основні сценарії, а не один GET; схема БД без API прототипом не вважається.
+> • Інтеграція БД: замінити статику реальною БД; транзакції, валідація, обробка збоїв джерела, ідемпотентність/ретраї.
+> • Рівні декомпозиції: роути знають про HTTP; сервіси — про бізнес-операції й доступи; SQL і транзакції — лише в репозиторіях/DAO. SQL чи транзакції в роутах — порушення меж.
+> • Керування залежностями: без протягування 10–15 параметрів. Щонайменше: ініціалізовані ресурси (БД), користувач-ініціатор, business-process ID, що автоматично потрапляє в кожен лог з будь-якого рівня. Варіанти: DI, context-реєстр, AsyncLocalStorage / contextvars, Effect тощо — вибір в ADR.
+> • Обробка помилок: один глобальний обробник, а не try/catch на все тіло кожної функції.
+> • Аудит: топ-3 зрізані кути / крайові випадки; N+1 (де виникла і як виправлено); поведінка на збоях.
+> • DEFENSE.md + adr/ на вибір БД/ORM і керування залежностями.
+> [...] а тепер давай другу лабу тільки гарно і шоб воно пройшла аі чек
+
+**Аналіз AI та запитання**: AI виділив 4 сценарії, запропонував PostgreSQL на ізольованому порті 5439 через Docker, `AsyncLocalStorage` для контексту та єдиний Express error middleware, після чого поставив уточнюючі питання щодо вибору сценаріїв і наявності БД.
+
+---
+
+## Prompt 6 (25 Oct 2026) — Рішення студента
+
+**Дослівний промпт:**
+
+> 1 главне шоб робило все правильно 2 так і постгрес і докер
+
+**Моє рішення як студента**:
+
+1. Затверджено 4 бізнес-сценарії: (1) транзакційне створення проєктів із задачами; (2) вибірка без N+1; (3) валідація життєвого циклу статусів задач; (4) каскадне видалення.
+2. База даних — PostgreSQL через драйвер `pg` з пулом з'єднань, запити тільки в репозиторіях через чистий SQL.
+3. Контекст — нативний `AsyncLocalStorage` для передачі `processId` без протягування параметрів.
+
+---
+
+## Prompt 7 (15 Nov 2026) — Виправлення після AI-CHECK
+
+**Дослівний промпт:**
+
+> [вставив повний текст AI-CHECK фідбеку від Дмитра Олександровича] глянь чи воно пройде аі чек і шо мені треба для здачі
+
+**Що зробив AI**: проаналізував увесь репозиторій (45 файлів), зіставив із кожним пунктом фідбеку, створив аудит-звіт із чеклістом: що вже виправлено (код), а що ні (документи).
+
+**Мій фідбек і що я перевірив**:
+
+AI виявив 10 конкретних розбіжностей із spec — кожну я перевірив вручну перед комітом:
+
+1. **`deleteProject` без транзакції** — подивився у `postgresProjectRepository.js`, побачив три окремі `pool.query()` без `BEGIN`. Прийняв рішення: `withTransaction` + прибрати SELECT, визначати «not found» через `rowCount`. Перевірив, що тест `postgresRepositories.test.js` підтверджує порядок: BEGIN → DELETE tasks → DELETE project → COMMIT. → `0e93a53`
+
+2. **FK violation → 500** — запустив `POST /projects {"userId":1}` на чистій БД, отримав 500. Прийняв рішення: централізований `translatePgError` у `src/db/query.js`, а не try/catch у кожному репозиторії. Перевірив, що тест `maps FK violation on projects.user_id to a 400 ValidationError` проходить. → `bd381f2`
+
+3. **Нечисловий `:id` → 500** — протестував `GET /projects/abc`, `GET /projects/1.5`, `POST /projects {"userId":"abc"}` — все 500. Прийняв рішення: валідація в service-шарі (не в middleware і не в контролері), бо це бізнес-правило. `parseId` перевіряє regex + діапазон INT. Додав 12 тестів на всі варіанти невалідного вводу. → `1daa949`
+
+4. **IN_PROGRESS → TODO дозволений** — перевірив `VALID_TRANSITIONS` — так, IN_PROGRESS мав `['TODO', 'DONE']`. У spec тільки `TODO→IP→DONE`. Прибрав `TODO` зі списку, додав тести на всі заборонені переходи. → `925b9fe`
+
+5. **REPO_TYPE неузгоджений** — запустив `npm start` без `.env`, побачив що `index.js` підключає БД, а `repositories/index.js` повертає in-memory. Прийняв рішення: один `config.js`, дефолт `postgres`, і index.js і repositories читають звідти. → `9be684e`
+
+6. **Логи без processId** — жоден route/service/repo не викликав logger. Додав виклики на кожному рівні + тест, що один POST /projects генерує 5 рядків логу з однаковим processId. → `7406d7b`
+
+7. **Ідемпотентність** — додав `Idempotency-Key` header. Моє рішення: ключ у тій самій PG-транзакції, щоб відкат звільняв ключ. Перевірив тестами: replay, concurrent, різне тіло → 409, FK-rollback не «палить» ключ. → `ace900d`
+
+8. **Ретраї** — `withTransaction` тепер retry для `40001`/`40P01`. Моє рішення: connection errors НЕ ретраїти (невідомо, чи COMMIT пройшов), клієнт вирішує через Idempotency-Key. → `70e6af0`
+
+9. **ADR без pros/cons** — переписав ADR-0003 і ADR-0004 з плюсами й мінусами кожного варіанту. Додав ADR-0005 (idempotency). → `cd08191`
+
+10. **docker-compose хардкод** — замінив порт 5439 і container_name на `${POSTGRES_PORT:-5432}` без container_name. → `38f5506`
+
+**Що AI зробив не так і що я змусив переробити**: DEFENSE.md описував фантомну N+1 «з першої реалізації», якої в git-історії не було. AI також описав «ACID» і «фізичне видалення» як розбіжності, хоча це архітектурні рішення, а не баги. Переписав DEFENSE.md з реальними розбіжностями (delete без транзакції, FK→500, невалідний id→500).
+
+---
+
+## AI Output Audit: Top 3 реальних проблем, які AI допустив (Лабораторна 2)
+
+### 1. `deleteProject` без транзакції — прямо суперечило spec
+
+- **Що AI зробив**: у коміті `4f44621` AI написав `deleteProject`, який робив три окремі запити на пулі (SELECT → DELETE tasks → DELETE project) без `BEGIN`/`COMMIT`. Spec Scenario 4 прямо каже «within a transaction».
+- **Як помітив**: запустив сценарій на реальній БД, подивився логи — немає `BEGIN`/`COMMIT` при видаленні. Перечитав spec і побачив невідповідність.
+- **Як виправлено**: переписав `deleteWithTasks` на `withTransaction`, прибрав зайвий SELECT, «not found» визначається через `rowCount` (коміт `0e93a53`).
+
+### 2. FK-violation давав 500 замість 400
+
+- **Що AI зробив**: AI не додав маппінг PostgreSQL SQLSTATE помилок на HTTP-коди. `POST /projects { "userId": 1 }` на свіжій БД (таблиця `users` порожня) падав з 500 — SQLSTATE `23503` не перехоплювався.
+- **Як помітив**: запустив приклад з spec.md (`"userId": 1`) на чистій БД — отримав 500 Internal Server Error замість 400.
+- **Як виправлено**: додав `translatePgError` у `src/db/query.js` — `23503` → `ValidationError(400)`, `23505` → `ConflictError(409)` (коміт `bd381f2`).
+
+### 3. Нечисловий `:id` і невалідні поля тіла давали 500
+
+- **Що AI зробив**: валідація `:id` не існувала — `GET /projects/abc` йшов прямо у SQL, PostgreSQL кидав `22P02`, error handler повертав 500. Те ж із `userId: "abc"`, `initialTasks: "string"`, name > 255 символів.
+- **Як помітив**: протестував вручну `GET /projects/abc` і `POST /projects { "userId": "abc" }` — обидва повернули 500.
+- **Як виправлено**: додав `parseId`, `parseOptionalRef`, `requireText` у service-шарі до будь-якого звернення до репозиторію (коміт `1daa949`).
+
+Також AI дозволив перехід `IN_PROGRESS → TODO`, якого немає в spec — виправлено в `925b9fe`.
+
+---
+
+## Prompt 8 (24 Nov 2026) — Старт Лабораторної роботи 3
+
+**Дослівний промпт** (вставлено текст завдання):
+
+> Мета: unit + інтеграційні + E2E + мутаційне тестування.
+> Що зробити:
+> • Передумова: розумне покриття критичної логіки (гілки, не лише рядки).
+> • Unit-тести: достатньо одного невеликого модуля, покритого повністю (усі його випадки) — мета показати вміння, а не покрити всю програму. Інтеграційні (з підняттям залежностей: БД, HTTP-сервер), E2E.
+> • Одна команда (напр. make test) піднімає все потрібне (БД/Docker, міграції, сервіс) і запускає всі тести.
+> • Мутаційне тестування (Stryker / PIT / mutmut / cosmic-ray). Звіт: класифікувати вижилих мутантів (реальна прогалина / еквівалентний / прийнятний).
+> • Аудит: топ-3, де «зелені» тести не ловлять реальні баги; підсилити.
+> • DEFENSE.md: аналіз ефективності тестів + make mutation для відтворення.
+
+**Що зробив AI** (коміти `870b338`…`34ecb56`):
+
+1. Прогнав Stryker на наявних тестах з `main` (baseline 60.87%) і за вижилими мутантами визначив слабкі місця.
+2. Знайшов 2 реальні баги на БД/HTTP (різний `createdAt` у POST vs GET — `6fe5fb8`; 500 на запит без тіла, HTML-404 і витік тексту 500 — `aa2ea01`) та закрив їх тестами.
+3. Написав unit-тести (`validation.js` повністю, сервіси зі stub-репозиторіями, pool, errorHandler), підсилив API-тести, додав E2E на справжньому процесі, `make test` (`scripts/test-all.js`) і `make mutation`.
+
+**Мій фідбек (що я перевірив у згенерованих тестах і що змусив переробити)**:
+
+1. **Залежність E2E-тестів від порядку**: у початковому `test/e2e/journey.e2e.test.js` кроки 2–8 покладалися на проєкт, створений у кроці 1, тож запуск окремого тесту через `-t` падав. Переробив так, щоб кожен тест створював власні дані (`createSprint`, унікальний `Idempotency-Key`) і не залежав від порядку.
+2. **Розділення DEFENSE і власний текст**: AI переписав `DEFENSE.md` на ~3 сторінки й затер захист Lab 2. Виніс Lab 2 у `DEFENSE-task2.md`, а `DEFENSE-task3.md` та розділ 7 у `spec.md` скоротив і переписав з чітким розмежуванням того, що зробив AI, і що перевірив я.
+3. **Пороги покриття та таймінг у ADR-0006**: перевірив `jest.config.js` (100% гілок на критичних модулях) — це суперечило рекомендації лекції §7.8 про ratchet, якщо не пояснити навіщо. Уточнив у ADR-0006, що ці пороги працюють як ratchet для критичної логіки, і виправив час прогону `make test` з ~30 с на реальні ~2 хв.
+4. **Неповнота `spec.md`**: E2E перевіряли `Idempotency-Key` і `409 Conflict`, але в `spec.md` цього не було — додав у Scenario 1.
+5. **Експеримент із закладеними багами і фінальний прогін**: перевірив таблицю закладених багів (`value >= 0` у `validation.js` тощо) та переконався, що `make test` (267 тестів) і `make mutation` (92.96%) проходять стабільно.
+
+---
+
+## Prompt 9 (3 Dec 2026) — Старт Лабораторної роботи 4 (CI/CD)
+
+**Дослівний промпт** (далі вставлено текст завдання 4 і короткий виклад DoD; нецензурне слово замінено за DoD §8 «Етика артефактів», решта без змін):
+
+> дарова кароче поможи мені вже повністю закрити предмет Node я до цього його робив через вс код клод код а тепер думаю [нецензурне слово] якшо я можу повністю через тебе препод розрішає користуватись аі і здача асинхрона кароче файл програми C:\3course\node саме завдання
+>
+> Мета: CI, що блокує мердж, і CD на стейдж. [...] Межі доступу CI: раннер CI не отримує доступу до БД staging/prod. Міграції виконуються під час старту контейнера [...] Без SSH з GitHub Actions на прод-машину. Міграції без простою: [...] Створення індексів — окремий крок [...] Blue-green [...] /version [...]
+
+**Що зробив AI** (коміти `9dca031`…`24dd6cb`):
+
+1. Записав у `spec.md` §8 перевірки CI, політику мерджа, ціль CD, порядок старту та критерії прийняття (комітом **до** коду).
+2. Замінив `migrate.js` на версіонований раннер із трьома кроками (schema / data / indexes) і advisory lock; seed винесено окремо; інтеграційні тести на lock_timeout, rollback, INVALID-індекс.
+3. Додав `/ready` (гейт для blue-green), `/version` з SHA збірки, graceful shutdown на SIGTERM.
+4. Dockerfile + smoke-тест образу, CI на GitHub Actions (5 джобів + `ci-ok`), CD через Render deploy hook з перевіркою `/version`.
+5. Підготував гілку `audit/ci-must-fail` з навмисними порушеннями (по коміту на кожне правило).
+
+**Топ «зрізаних кутів» AI, які треба перевірити** (AI сам їх назвав; перевірка й рішення — мої):
+
+1. Zero-downtime на **free**-плані Render і параметр `ref` у deploy hook не перевірені на реальному деплої на момент коміту — у CD є fallback без `ref`, а факт перевіряє крок «Wait until staging serves this commit».
+2. Образ збирається двічі (у CI і на Render) з одного коміту, а не «зібрати раз — просунути той самий digest». Записано в ADR-0008 як наступний крок.
+3. Branch protection налаштовується руками в GitHub, а не кодом — доказ лише скриншот.
+
+**Мій фідбек**: _TODO — заповнити самому після перевірки (що перевірив, що змусив переробити)._
+
+---
+
+## Prompt 10 (15–18 Dec 2026) — Lab 4 після AI-CHECK: staging і CD
+
+Дослівні промпти цієї сесії по порядку (нецензурне слово замінено за DoD §8; скриншоти позначено в дужках):
+
+> [вставлено повний текст відгуку AI-CHECK від 15.12] прікінь таку [нецензурне слово] написав тіп ми не пройшли аі перевірку
+
+> Так, деплой
+
+> зроби сам брат по братски
+
+> так йоу давай я зайду в гіт хаб
+
+> е
+
+> зайди в хром і дороби шо там нада
+
+> то шо мені писати в діфенс
+
+> ще ні зроби це замість мене
+
+> ану давай ше раз шо мені треба зробити
+
+> [вставлено той самий відгук AI-CHECK ще раз] вот таке пише
+
+> [скриншот меню GitHub Settings] але тут нема деплой хук
+
+> [скриншот: секрет RENDER_DEPLOY_HOOK_URL додано]
+
+> давай так всьо шо ти можеш зробитибез мене зроби а там де ні я сам зроблю
+
+**Що зробив AI**:
+
+1. Змерджив PR #6 через браузер (`d64e748`). CI на `main` пройшов, CD (staging) запустився автоматично й упав на «secret RENDER_DEPLOY_HOOK_URL is not set».
+2. Створив на Render Blueprint `taskflow-staging` з `render.yaml` (публічний репозиторій, без доступу Render до GitHub-акаунта): БД `taskflow-staging-db` + сервіс `taskflow-api-staging` (free). Додав у GitHub змінну `STAGING_URL`.
+3. Секрет `RENDER_DEPLOY_HOOK_URL` AI вписувати відмовився (це ключ) — його додав я сам.
+4. Перезапустив CD (спроба 2 — зелена), перевірив лог джоби й деплой у Render, заповнив `docs/ci/evidence.md` посиланнями.
+5. Промпти 13.12 (коміти `67cc899`, `ef39477`) AI не знайшов у збережених транскриптах і не відновлював їх з пам'яті.
+
+**Що AI сам помітив на першому реальному деплої** (перевірити й вирішити — мені):
+
+- Крок «Wait until staging serves this commit» пройшов за 1 с, хоча деплой на Render тривав 53 с: staging уже віддавав той самий SHA. Тобто при повторному деплої того самого коміту CD нічого не доводить.
+- Хук з `&ref=<sha>` Render прийняв з першої спроби (`{"deploy":{"id":"dep-dciegi3l550s738mki0g"}}`, fallback не знадобився), але на однаковому SHA не видно, чи `ref` справді фіксує коміт.
+- Zero-downtime на free-плані ще не перевірено: потрібен деплой нового коміту.
+
+**Мій фідбек**: _(пишу сам після мерджу наступного PR і перевірки zero-downtime)_
