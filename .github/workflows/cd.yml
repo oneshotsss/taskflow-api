@@ -40,7 +40,7 @@ jobs:
 
       - name: Trigger deploy of ${{ env.SHA }}
         # `ref` pins the commit; if the hook rejects it, deploy the branch head (same SHA).
-        run: curl -fsS -X POST "${DEPLOY_HOOK}&ref=${SHA}" || curl -fsS -X POST "$DEPLOY_HOOK"
+        run: curl -fsS -X POST "${DEPLOY_HOOK}&ref=${SHA}" || { echo "::warning::Deploy hook with ref=${SHA} failed, falling back to branch head"; curl -fsS -X POST "$DEPLOY_HOOK"; }
 
       # Proof the deploy landed: staging must report exactly this commit.
       # Until it does, the old version keeps answering (with the old SHA).
