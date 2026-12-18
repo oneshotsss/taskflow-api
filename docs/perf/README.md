@@ -52,7 +52,7 @@ PageSpeed or web-vitals to measure. All measurements below are server-side.
 | `GET /projects?after=<random>` | — → 213     | — → 46     | — → 68      | — → 77      | 265         | 4.9         | 272         |
 
 Mixed = get-project 60%, create-task 20%, create-project 10%, list-projects 5%, list-tasks 5%
-(placeholder weights in `scripts/perf/scenarios.js`, to be set from spec.md).
+(weights from spec.md §5 "Load Scenarios", set in `scripts/perf/scenarios.js`).
 
 ## Noise: are point requests slower after the refactor?
 

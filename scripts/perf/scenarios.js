@@ -1,4 +1,4 @@
-// Load scenarios (spec.md §9). Each entry builds ONE request; `mixed` picks one
+// Load scenarios (spec.md §5). Each entry builds ONE request; `mixed` picks one
 // of the others by weight, which models the typical traffic of the service.
 const { settings } = require('./common');
 
@@ -27,7 +27,7 @@ const REQUESTS = {
     }),
 };
 
-// Weights in percent. TODO(student): set from your own traffic description in spec.md §9.
+// Weights in percent, from the typical traffic described in spec.md §5 (Load Scenarios).
 const MIX = [
   ['get-project', 60],
   ['create-task', 20],
