@@ -11,7 +11,7 @@ const REPEATS = Number(process.env.PERF_REPEATS) || 3;
 const CONNECTIONS = Number(process.env.PERF_CONNECTIONS) || 10;
 const WARMUP = Number(process.env.PERF_WARMUP) || 3;
 
-const { REQUESTS, MIX } = require('./scenarios');
+const { REQUESTS, MIX, MIX_ONLY, resetState } = require('./scenarios');
 const { seedPerfDb } = require('./seed');
 const { projects, tasksPerProject } = settings;
 
@@ -41,7 +41,8 @@ const fmt = (xs, digits = 1) =>
     : xs[0].toFixed(digits);
 
 const main = async () => {
-  const wanted = (process.env.PERF_SCENARIOS || Object.keys(REQUESTS).join(',')).split(',');
+  const defaults = Object.keys(REQUESTS).filter((name) => !MIX_ONLY.includes(name));
+  const wanted = (process.env.PERF_SCENARIOS || defaults.join(',')).split(',');
   const rows = [];
   const raw = [];
   let version;
@@ -50,6 +51,7 @@ const main = async () => {
     // Every scenario starts from the same data and a fresh process: writes of the
     // previous scenario and its heap must not leak into the next measurement.
     await seedPerfDb();
+    resetState();
     const server = await startServer();
     version = await (await fetch(`${server.url}/version`)).json();
     try {
